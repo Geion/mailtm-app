@@ -13,6 +13,15 @@ targets:
           - Info.plist
     info:
       path: MailTM/Info.plist
+      properties:
+        CFBundleDisplayName: 临时邮箱
+        UILaunchStoryboardName: LaunchScreen
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.huang.mailtm
