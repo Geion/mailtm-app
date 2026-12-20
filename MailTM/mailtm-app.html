@@ -210,15 +210,20 @@ document.getElementById("copyBtn").addEventListener("click", async () => {
   }
 });
 document.getElementById("refreshBtn").addEventListener("click", () => loadMessages(true));
-document.getElementById("newBtn").addEventListener("click", async () => {
-  if (!confirm("换一个新邮箱？旧邮箱的邮件将无法再看。")) return;
+let newArmed=false;
+document.getElementById("newBtn").addEventListener("click", async (ev) => {
+  if (!newArmed) { newArmed=true; ev.target.textContent="再点一次确认换邮箱"; setTimeout(()=>{newArmed=false;ev.target.textContent="换一个新邮箱";},3000); return; }
+  newArmed=false; ev.target.textContent="换一个新邮箱";
   account = null; store.clear();
   document.getElementById("addr").textContent = "正在生成邮箱…";
   document.getElementById("list").innerHTML = '<div class="empty">加载中…</div>';
   await init();
 });
-document.getElementById("delBtn").addEventListener("click", async () => {
-  if (!account || !confirm("删除当前邮箱？")) return;
+let delArmed=false;
+document.getElementById("delBtn").addEventListener("click", async (ev) => {
+  if (!account) return;
+  if (!delArmed) { delArmed=true; ev.target.textContent="再点一次确认删除"; setTimeout(()=>{delArmed=false;ev.target.textContent="删除此邮箱";},3000); return; }
+  delArmed=false; ev.target.textContent="删除此邮箱";
   try { await apiFetch("DELETE", "/accounts/" + account.id, null, account.token); } catch (e) {}
   account = null; store.clear();
   document.getElementById("addr").textContent = "正在生成邮箱…";
