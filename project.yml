@@ -1,0 +1,23 @@
+name: MailTM
+options:
+  bundleIdPrefix: com.huang
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  MailTM:
+    type: application
+    platform: iOS
+    sources:
+      - path: MailTM
+        excludes:
+          - Info.plist
+    info:
+      path: MailTM/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.huang.mailtm
+        PRODUCT_NAME: MailTM
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO

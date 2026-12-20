@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>临时邮箱</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="临时邮箱">
+<meta name="theme-color" content="#0b0f14">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%231d6fe0'/%3E%3Crect x='30' y='55' width='120' height='75' rx='10' fill='white'/%3E%3Cpath d='M30 65 L90 110 L150 65' stroke='%231d6fe0' stroke-width='10' fill='none'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang SC",sans-serif;background:#0b0f14;color:#e8eef4;padding:env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px)}
+h1{font-size:22px;margin:18px 0 4px}
+.sub{color:#8fa3b5;font-size:13px;margin-bottom:16px}
+.card{background:#141c26;border:1px solid #223144;border-radius:16px;padding:16px;margin-bottom:14px}
+.addr{font-size:17px;font-weight:600;word-break:break-all;user-select:text;-webkit-user-select:text}
+.row{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+button{flex:1;min-width:100px;background:#1d6fe0;color:#fff;border:0;border-radius:12px;padding:12px;font-size:15px}
+button.ghost{background:#223144}
+button.danger{background:#5a2430}
+button:active{opacity:.75}
+.msg{padding:14px 4px;border-bottom:1px solid #223144;cursor:pointer}
+.msg:last-child{border-bottom:0}
+.msg .from{font-size:14px;color:#9fc2e8}
+.msg .subj{font-size:16px;font-weight:600;margin:3px 0}
+.msg .intro{font-size:13px;color:#8fa3b5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg .time{font-size:12px;color:#64798c;float:right}
+.empty{color:#8fa3b5;text-align:center;padding:28px 0;font-size:14px}
+#detail{display:none}
+#detailBody{white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.6;user-select:text;-webkit-user-select:text}
+#toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#223144;color:#fff;padding:10px 18px;border-radius:20px;font-size:14px;display:none;z-index:9}
+a{color:#6db3ff}
+</style>
+</head>
+<body>
+<h1>临时邮箱</h1>
+<div class="sub">由 <a href="https://mail.tm" target="_blank">mail.tm</a> 提供 · 地址自动保存，刷新不丢</div>
+<div class="card">
+  <div class="addr" id="addr">正在生成邮箱…</div>
+  <div class="row">
+    <button id="copyBtn">复制地址</button>
+    <button class="ghost" id="refreshBtn">刷新收件箱</button>
+  </div>
+  <div class="row">
+    <button class="ghost" id="newBtn">换一个新邮箱</button>
+    <button class="danger" id="delBtn">删除此邮箱</button>
+  </div>
+</div>
+<div class="card" id="listCard"><div id="list"><div class="empty">加载中…</div></div></div>
+<div class="card" id="detail">
+  <button class="ghost" id="backBtn" style="flex:none;padding:8px 16px">← 返回</button>
+  <h2 id="detailSubj" style="font-size:18px"></h2>
+  <div class="sub" id="detailFrom"></div>
+  <div id="detailBody"></div>
+</div>
+<div id="toast"></div>
+<script>
+"use strict";
+const API = "https://api.mail.tm";
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem("mailtm-account") || "null"); } catch (e) { return null; } },
+  set(v) { localStorage.setItem("mailtm-account", JSON.stringify(v)); },
+  clear() { localStorage.removeItem("mailtm-account"); }
+};
+let account = store.get();
+let timer = null;
+const bridgeCallbacks = {};
+let bridgeSeq = 0;
+window.__apiCallback = function (id, status, body) {
+  const cb = bridgeCallbacks[id];
+  if (cb) { delete bridgeCallbacks[id]; cb(status, body); }
+};
+function apiFetch(method, path, body, token) {
+  const headers = { "Accept": "application/ld+json" };
+  if (body) headers["Content-Type"] = "application/json";
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const payload = body ? JSON.stringify(body) : null;
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.api) {
+    return new Promise((resolve, reject) => {
+      const id = ++bridgeSeq;
+      bridgeCallbacks[id] = (status, text) => {
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) {}
+        if (status >= 200 && status < 300) resolve(data);
+        else reject(new Error("请求失败 " + status));
+      };
+      window.webkit.messageHandlers.api.postMessage({ id, method, url: API + path, headers, body: payload });
+    });
+  }
+  return fetch(API + path, { method, headers, body: payload }).then(async (r) => {
+    const text = await r.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) {}
+    if (!r.ok) throw new Error("请求失败 " + r.status);
+    return data;
+  });
+}
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.style.display = "block";
+  setTimeout(() => { el.style.display = "none"; }, 2200);
+}
+function rand(n) {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let s = ""; const buf = new Uint32Array(n);
+  crypto.getRandomValues(buf);
+  for (let i = 0; i < n; i++) s += chars[buf[i] % chars.length];
+  return s;
+}
+function members(data) {
+  if (!data) return [];
+  return data["hydra:member"] || data.member || (Array.isArray(data) ? data : []);
+}
+async function createAccount() {
+  const domains = members(await apiFetch("GET", "/domains"));
+  const active = domains.filter((d) => d.isActive !== false);
+  if (!active.length) throw new Error("暂无可用域名");
+  const domain = active[Math.floor(Math.random() * active.length)].domain;
+  const address = rand(10) + "@" + domain;
+  const password = rand(16);
+  const created = await apiFetch("POST", "/accounts", { address, password });
+  const tok = await apiFetch("POST", "/token", { address, password });
+  account = { id: created.id, address, password, token: tok.token };
+  store.set(account);
+  return account;
+}
+async function ensureAccount() {
+  if (account && account.token) {
+    try { await apiFetch("GET", "/me", null, account.token); return account; }
+    catch (e) {
+      try {
+        const tok = await apiFetch("POST", "/token", { address: account.address, password: account.password });
+        account.token = tok.token; store.set(account); return account;
+      } catch (e2) { account = null; store.clear(); }
+    }
+  }
+  return createAccount();
+}
+function fmtTime(iso) {
+  if (!iso) return "";
+  return new Date(iso).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+async function loadMessages(showToast) {
+  if (!account) return;
+  try {
+    const list = members(await apiFetch("GET", "/messages", null, account.token));
+    const el = document.getElementById("list");
+    if (!list.length) {
+      el.innerHTML = '<div class="empty">暂无邮件，等待接收中…（每15秒自动刷新）</div>';
+    } else {
+      el.innerHTML = list.map((m) =>
+        '<div class="msg" data-id="' + esc(m.id) + '">' +
+        '<span class="time">' + esc(fmtTime(m.createdAt)) + "</span>" +
+        '<div class="from">' + esc(m.from && (m.from.name || m.from.address) || "") + "</div>" +
+        '<div class="subj">' + esc(m.subject || "(无主题)") + "</div>" +
+        '<div class="intro">' + esc(m.intro || "") + "</div></div>"
+      ).join("");
+      el.querySelectorAll(".msg").forEach((node) => {
+        node.addEventListener("click", () => openMessage(node.getAttribute("data-id")));
+      });
+    }
+    if (showToast) toast("已刷新");
+  } catch (e) { if (showToast) toast("刷新失败：" + e.message); }
+}
+async function openMessage(id) {
+  try {
+    const m = await apiFetch("GET", "/messages/" + id, null, account.token);
+    document.getElementById("listCard").style.display = "none";
+    document.getElementById("detail").style.display = "block";
+    document.getElementById("detailSubj").textContent = m.subject || "(无主题)";
+    document.getElementById("detailFrom").textContent = "发件人：" + ((m.from && m.from.address) || "") + " · " + fmtTime(m.createdAt);
+    let text = m.text || "";
+    if (!text && m.html && m.html.length) {
+      const doc = new DOMParser().parseFromString(m.html.join("\n"), "text/html");
+      text = doc.body ? doc.body.innerText : "";
+    }
+    document.getElementById("detailBody").textContent = text || "(无正文)";
+    window.scrollTo(0, 0);
+  } catch (e) { toast("打开失败：" + e.message); }
+}
+async function init() {
+  try {
+    await ensureAccount();
+    document.getElementById("addr").textContent = account.address;
+    await loadMessages(false);
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => loadMessages(false), 15000);
+  } catch (e) {
+    document.getElementById("addr").textContent = "生成失败：" + e.message + "，点「换一个新邮箱」重试";
+  }
+}
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  if (!account) return;
+  const text = account.address;
+  try { await navigator.clipboard.writeText(text); toast("已复制"); }
+  catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e2) {}
+    ta.remove();
+    toast(ok ? "已复制" : "复制失败，请长按地址手动复制");
+  }
+});
+document.getElementById("refreshBtn").addEventListener("click", () => loadMessages(true));
+document.getElementById("newBtn").addEventListener("click", async () => {
+  if (!confirm("换一个新邮箱？旧邮箱的邮件将无法再看。")) return;
+  account = null; store.clear();
+  document.getElementById("addr").textContent = "正在生成邮箱…";
+  document.getElementById("list").innerHTML = '<div class="empty">加载中…</div>';
+  await init();
+});
+document.getElementById("delBtn").addEventListener("click", async () => {
+  if (!account || !confirm("删除当前邮箱？")) return;
+  try { await apiFetch("DELETE", "/accounts/" + account.id, null, account.token); } catch (e) {}
+  account = null; store.clear();
+  document.getElementById("addr").textContent = "正在生成邮箱…";
+  await init();
+});
+document.getElementById("backBtn").addEventListener("click", () => {
+  document.getElementById("detail").style.display = "none";
+  document.getElementById("listCard").style.display = "block";
+});
+init();
+</script>
+</body>
+</html>
