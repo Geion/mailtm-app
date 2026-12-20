@@ -33,7 +33,7 @@ jobs:
           png+=chunk(b'IHDR',struct.pack('>IIBBBBB',W,H,8,2,0,0,0))
           png+=chunk(b'IDAT',zlib.compress(raw))
           png+=chunk(b'IEND',b'')
-          open('MailTM/AppIcon.png','wb').write(png)
+          open('MailTM/Assets.xcassets/AppIcon.appiconset/AppIcon.png','wb').write(png)
           print('icon ok',len(png))
           PY
 
